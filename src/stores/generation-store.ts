@@ -73,6 +73,7 @@ interface CodeChunkData {
 interface FileCompleteData {
   path: string;
   size: number;
+  content?: string;
 }
 
 interface GenerationCompleteData {
@@ -180,7 +181,7 @@ interface GenerationState {
   _setPlan: (plan: GenerationPlan) => void;
   _startFile: (path: string, index: number, total: number) => void;
   _appendChunk: (path: string, content: string) => void;
-  _completeFile: (path: string, size: number) => void;
+  _completeFile: (path: string, size: number, fullContent?: string) => void;
   _setComplete: (filesCount: number) => void;
   _setError: (error: GenerationError) => void;
   _setCancelled: (partialFiles: GeneratedFile[]) => void;
@@ -558,7 +559,11 @@ export const useGenerationStore = create<GenerationState>()(
         case "file_complete":
           if (message.data) {
             const completeData = message.data as FileCompleteData;
-            get()._completeFile(completeData.path, completeData.size);
+            if (completeData.content !== undefined) {
+              get()._completeFile(completeData.path, completeData.size, completeData.content);
+            } else {
+              get()._completeFile(completeData.path, completeData.size);
+            }
           }
           break;
 
@@ -662,20 +667,45 @@ export const useGenerationStore = create<GenerationState>()(
           size: file.content.length + content.length,
         });
         set({ files });
+      } else {
+        // If file doesn't exist, create it (for cases like router updates)
+        files.set(path, {
+          path,
+          content,
+          status: "streaming",
+          isPartial: true,
+          size: content.length,
+        });
+        set({ files });
       }
     },
 
-    _completeFile: (path: string, size: number) => {
+    _completeFile: (path: string, size: number, fullContent?: string) => {
       const files = new Map(get().files);
       const file = files.get(path);
 
       if (file) {
         files.set(path, {
           ...file,
+          content: fullContent !== undefined ? fullContent : file.content,
           status: "complete",
           size,
         });
 
+        set({
+          files,
+          currentFilePath: null,
+        });
+      } else if (fullContent) {
+        // If file doesn't exist but full content is provided, create it (for router updates)
+        files.set(path, {
+          path,
+          content: fullContent,
+          status: "complete",
+          isPartial: false,
+          size,
+        });
+        
         set({
           files,
           currentFilePath: null,

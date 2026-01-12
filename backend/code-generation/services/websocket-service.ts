@@ -509,14 +509,26 @@ export class WebSocketService {
               routerAdditions
             );
 
-            // Update the router file in session
+            // Update the router file in session with the merged content
             session.files.set("lib/routing/app_router.dart", {
               path: "lib/routing/app_router.dart",
               content: mergedRouter,
               complete: true,
             });
 
-            // Send updated router to frontend
+            // Send the merged router to frontend as a complete replacement
+            // First send file_start to indicate this is a special router update
+            this.send(ws, {
+              type: "file_start",
+              data: {
+                path: "lib/routing/app_router.dart",
+                index: 0,
+                total: 0,
+                isRouterUpdate: true,
+              },
+            });
+
+            // Send the complete merged content as a single chunk
             this.send(ws, {
               type: "code_chunk",
               data: {
@@ -526,10 +538,12 @@ export class WebSocketService {
               },
             });
 
+            // Send file_complete event
             this.send(ws, {
               type: "file_complete",
               data: {
                 path: "lib/routing/app_router.dart",
+                content: mergedRouter, // Include full content to ensure replacement
                 size: mergedRouter.length,
                 isRouterUpdate: true,
               },
